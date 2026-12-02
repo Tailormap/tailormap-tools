@@ -36,7 +36,7 @@ jobs:
           cache-dependency-path: '**/package-lock.json'
 
       - name: 'Configure private registry'
-        run: printf '%s\n' "$APPEND_NPMRC" >> .npmrc
+        run: printf '%s\n' "$APPEND_NPMRC" >> ~/.npmrc
         env:
           APPEND_NPMRC: ${{ secrets.APPEND_NPMRC }}
 
@@ -61,7 +61,7 @@ jobs:
           cache-dependency-path: '**/package-lock.json'
 
       - name: 'Configure private registry'
-        run: printf '%s\n' "$APPEND_NPMRC" >> .npmrc
+        run: printf '%s\n' "$APPEND_NPMRC" >> ~/.npmrc
         env:
           APPEND_NPMRC: ${{ secrets.APPEND_NPMRC }}
 
@@ -91,7 +91,7 @@ jobs:
           cache-dependency-path: '**/package-lock.json'
 
       - name: 'Configure private registry'
-        run: printf '%s\n' "$APPEND_NPMRC" >> .npmrc
+        run: printf '%s\n' "$APPEND_NPMRC" >> ~/.npmrc
         env:
           APPEND_NPMRC: ${{ secrets.APPEND_NPMRC }}
 
