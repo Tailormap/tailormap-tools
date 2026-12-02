@@ -306,5 +306,6 @@ export {
   clearCache,
   getPathFromProjectRoot,
   getTailormapProjectFile,
+  getMainPackageJson,
   consoleMarkup,
 };

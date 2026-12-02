@@ -9,7 +9,8 @@ import {
   availableLibraries,
   getCliArgument,
   hasCliArgument,
-  getPathFromProjectRoot
+  getPathFromProjectRoot,
+  getMainPackageJson
 } from './helpers/shared.js';
 
 checkCleanGitRepo();
@@ -36,7 +37,10 @@ checkCleanGitRepo();
     if (!dryRun) {
       const tagVersion = version.startsWith('v') ? version : `v${version}`;
       await runCommand('git', ['add', '-A']);
-      await runCommand('git', ['commit', '-m', `Released version ${version} of Tailormap`])
+      // The viewer releases Tailormap, other workspaces release their own libraries
+      const workspaceName = (await getMainPackageJson()).name;
+      const releaseName = workspaceName === 'tailormap-viewer' || !workspaceName ? 'Tailormap' : workspaceName;
+      await runCommand('git', ['commit', '-m', `Released version ${version} of ${releaseName}`])
       if (tagVersion.indexOf('-rc') !== -1) {
         console.log('Release candidate, not tagging in Git');
       } else {
