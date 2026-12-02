@@ -137,6 +137,10 @@ const getMainPackageJson = async () => {
   return JSON.parse(packageJson.toString());
 }
 
+const isAngularLibrary = (project) => {
+  return existsSync(getPathFromProjectRoot(`projects/${project}/ng-package.json`));
+};
+
 const getCurrentVersion = async (project) => {
   return (await getPackageJson(project)).version;
 };
@@ -193,7 +197,13 @@ const publishLibrary = async (project, version, dryRun, skipCommit) => {
   const versionCommand = version ? ['version', npmVersion] : ['version', 'patch'];
   await updateProjectPeerDependencies(project);
   await runCommand('npm', versionCommand, getPathFromProjectRoot(`projects/${project}`));
-  await runCommand('ng', ['build', project]);
+  // A project without ng-package.json is a plain npm package (e.g. config files and scripts): no Angular build,
+  // published from its source directory. npm runs its prepack script, if any, on publish.
+  const angularLibrary = isAngularLibrary(project);
+  const publishDir = angularLibrary ? `dist/${project}` : `projects/${project}`;
+  if (angularLibrary) {
+    await runCommand('ng', ['build', project]);
+  }
   if (packageJson.scripts?.build) {
     console.log('Found build command for ' + project);
     await runCommand('npm', ['run', 'build'], getPathFromProjectRoot(`projects/${project}`));
@@ -206,10 +216,14 @@ const publishLibrary = async (project, version, dryRun, skipCommit) => {
   // note that the push url is not the same as the (anonymous) download url
   if (dryRun) {
     console.log('Would publish ' + project + ` to ${registryFromPackageJson}, but running in dry-run mode`);
+    if (!angularLibrary) {
+      // Shows the package contents and runs prepack, so a broken prepack script fails the dry run too
+      await runCommand('npm', ['pack', '--dry-run'], getPathFromProjectRoot(publishDir));
+    }
   } else {
     const scope = getScopeForLibrary(project);
     const tag = npmVersion.indexOf('-rc') !== -1 ? 'next' : 'latest';
-    await runCommand('npm', ['publish', `--scope=${scope}`, `--registry=${registryFromPackageJson}`, `--tag=${tag}`], getPathFromProjectRoot(`dist/${project}`));
+    await runCommand('npm', ['publish', `--scope=${scope}`, `--registry=${registryFromPackageJson}`, `--tag=${tag}`], getPathFromProjectRoot(publishDir));
   }
   await updatePeerDependencies(project);
   if (dryRun) {
