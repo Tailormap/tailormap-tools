@@ -137,6 +137,20 @@ const getMainPackageJson = async () => {
   return JSON.parse(packageJson.toString());
 }
 
+/**
+ * Caret range of the @tailormap-viewer/core version in the root package.json, e.g. "^12.10.0-rc.5". The generic ng-add
+ * checks it with includePrerelease, so later release candidates and releases up to the next major are accepted.
+ */
+const getBuiltAgainstTailormapVersion = async () => {
+  const spec = (await getMainPackageJson()).dependencies?.['@tailormap-viewer/core'];
+  const version = spec?.replace(/^[\^~=v]+/, '');
+  if (!version || !/^\d+\.\d+\.\d+/.test(version)) {
+    console.warn(`No exact @tailormap-viewer/core version in package.json (${spec}), tm-library.json gets no tailormapVersion`);
+    return undefined;
+  }
+  return `^${version}`;
+};
+
 const isAngularLibrary = (project) => {
   return existsSync(getPathFromProjectRoot(`projects/${project}/ng-package.json`));
 };
@@ -212,6 +226,18 @@ const publishLibrary = async (project, version, dryRun, skipCommit) => {
     console.log('Building schematics for ' + project);
     await runCommand('tsc', ['-p', 'tsconfig.schematics.json'], getPathFromProjectRoot(`projects/${project}`));
     console.log('Done building schematics for ' + project);
+  }
+  // tm-library.json describes an extension library for the generic ng-add in @tailormap-viewer/core. It sits next to
+  // package.json, so it has to be copied into the built package (ng-packagr only copies listed assets).
+  const libraryDescription = getPathFromProjectRoot(`projects/${project}/tm-library.json`);
+  if (angularLibrary && existsSync(libraryDescription)) {
+    const description = JSON.parse(readFileSync(libraryDescription, 'utf8'));
+    if (!description.tailormapVersion) {
+      // Unless set by hand, the library requires the Tailormap version it was built against
+      description.tailormapVersion = await getBuiltAgainstTailormapVersion();
+    }
+    await fs.writeFile(getPathFromProjectRoot(`${publishDir}/tm-library.json`), JSON.stringify(description, null, 2) + '\n');
+    console.log(`Copied tm-library.json for ${project}, requires Tailormap ${description.tailormapVersion ?? '(any version)'}`);
   }
   // note that the push url is not the same as the (anonymous) download url
   if (dryRun) {
