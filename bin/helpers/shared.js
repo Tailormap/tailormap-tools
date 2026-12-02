@@ -159,18 +159,21 @@ const getCurrentVersion = async (project) => {
   return (await getPackageJson(project)).version;
 };
 
+/**
+ * After releasing a library, makes the other libraries in this repository that use it require the released version, as
+ * a peer dependency or a dependency (e.g. a shared helper library bundled with its dependents).
+ */
 const updatePeerDependencies = async (project) => {
-  console.log('Updating peer dependencies of other projects');
+  console.log('Updating peer dependencies and dependencies of other projects');
   const currentVersion = await getCurrentVersion(project);
+  const libraryName = getScopeForLibrary(project) + '/' + project;
   for (const availableProject of availableLibraries) {
     const packageJson = await getPackageJson(availableProject);
     let madeChanges = false;
-    const keys = Object.keys(packageJson.peerDependencies || {});
-    for (const key of keys) {
-      const scope = getScopeForLibrary(project);
-      if (key === scope + '/' + project) {
-        console.log('Updating peer dependency for ' + availableProject + ': ' + key + ' from ' + packageJson.peerDependencies[key] + ' to ' + currentVersion);
-        packageJson.peerDependencies[key] = `^${currentVersion}`;
+    for (const section of ['peerDependencies', 'dependencies']) {
+      if (packageJson[section]?.[libraryName]) {
+        console.log(`Updating ${section} of ${availableProject}: ${libraryName} from ${packageJson[section][libraryName]} to ^${currentVersion}`);
+        packageJson[section][libraryName] = `^${currentVersion}`;
         madeChanges = true;
       }
     }
