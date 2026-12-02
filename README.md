@@ -32,6 +32,11 @@ For tailormap-viewer this looks like:
 }
 ```
 
+A library without an `ng-package.json` (such as `@tailormap-viewer/setup`, with shared config files and scripts) is
+published as a plain npm package: `tm-publish-all-libraries` skips `ng build` and publishes it from `projects/NAME`
+instead of `dist/NAME`. npm runs its `prepack` script on publish. In dry-run mode it runs `npm pack --dry-run` to show
+the package contents.
+
 and for an extension repo this looks like:
 
 ```json
