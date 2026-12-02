@@ -37,6 +37,11 @@ published as a plain npm package: `tm-publish-all-libraries` skips `ng build` an
 instead of `dist/NAME`. npm runs its `prepack` script on publish. In dry-run mode it runs `npm pack --dry-run` to show
 the package contents.
 
+An extension library can have a `tm-library.json` next to its `package.json`, read by the generic ng-add in
+`@tailormap-viewer/core`. `tm-publish-all-libraries` copies it into the built package. Unless it sets `tailormapVersion`
+itself, the copy gets `"tailormapVersion": "^<version>"` with the `@tailormap-viewer/core` version from the root
+`package.json`: the library requires the Tailormap it was built against, and ng-add checks that.
+
 and for an extension repo this looks like:
 
 ```json
