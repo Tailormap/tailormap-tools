@@ -1,30 +1,41 @@
 #!/usr/bin/env node
 
-import {checkCleanGitRepo, requestLibrary, getCliArgument, hasCliArgument, publishLibrary, requestVersion} from './helpers/shared.js';
+import {
+  checkCleanGitRepo,
+  requestLibrary,
+  getCliArgument,
+  hasCliArgument,
+  publishLibrary,
+  requestVersion,
+  getIncrementLevel,
+  isReleaseCandidate,
+  restoreAfterReleaseCandidate,
+} from './helpers/shared.js';
 
 checkCleanGitRepo();
 
 (async function main() {
-  const library = getCliArgument('--library');
-  let version = getCliArgument('--version');
   const dryRun = hasCliArgument('--dry-run');
-
-  if (version === null) {
-    version = await requestVersion(library)
-  }
+  const releaseCandidate = hasCliArgument('--rc');
+  const library = getCliArgument('--library') || await requestLibrary('Select the library for which to make a release');
+  const version = getCliArgument('--version') || await requestVersion([library], releaseCandidate, getIncrementLevel());
 
   if (!version) {
     console.error('Supply version');
     process.exit(1);
   }
+  if (releaseCandidate && !isReleaseCandidate(version)) {
+    console.error(`--rc needs a release candidate version, not ${version}`);
+    process.exit(1);
+  }
 
-  if (library) {
-    try {
-      publishLibrary(library, version, dryRun);
-    } catch (e) {
-      console.log('Error occured', e);
+  try {
+    await publishLibrary(library, version, dryRun, releaseCandidate);
+    if (releaseCandidate) {
+      await restoreAfterReleaseCandidate();
     }
-  } else {
-    requestLibrary('Select the library for which to make a release', lib => publishLibrary(lib, version, dryRun));
+  } catch (e) {
+    console.log('Error occurred: ', e);
+    process.exit(1);
   }
 })();

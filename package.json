@@ -5,8 +5,12 @@
   "type": "module",
   "scripts": {
     "lint": "eslint",
+    "test": "node --test test/",
     "publish-lib": "npm version patch && npm publish --scope=@tailormap-viewer --registry=https://repo.b3p.nl/nexus/repository/npm-public"
   },
+  "files": [
+    "bin"
+  ],
   "bin": {
     "tm-build-application": "bin/build-application.js",
     "tm-publish-library": "bin/publish-new-release.js",
@@ -16,7 +20,8 @@
     "tm-link-libraries": "bin/link-libraries.js"
   },
   "dependencies": {
-    "inquirer": "^13.4.3"
+    "inquirer": "^13.4.3",
+    "semver": "^7.8.6"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

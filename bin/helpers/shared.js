@@ -1,7 +1,9 @@
-import {spawn, execSync} from 'child_process';
+import {spawn, execSync, execFileSync} from 'child_process';
 import path from 'path';
 import fs from 'fs/promises';
 import {existsSync, readFileSync} from 'fs';
+import semver from 'semver';
+import {isReleaseCandidate, nextRelease, nextReleaseCandidate} from './release-version.js';
 
 const getPathFromProjectRoot = (fileDirPath) => {
   if (!fileDirPath) {
@@ -54,46 +56,75 @@ const checkCleanGitRepo = () => {
   }
 };
 
-const requestLibrary = async (message, callback) => {
+const requestLibrary = async (message) => {
   const inquirer = await import('inquirer');
-  inquirer.default.prompt([{
+  const answers = await inquirer.default.prompt([{
     type: 'list',
     name: 'library',
     message: message,
     choices: availableLibraries,
-  }])
-    .then(answers => {
-      const library = answers.library;
-      if (!library) {
-        console.error('Please select a library');
-        process.exit(1);
-      }
-      callback(library);
-    });
+  }]);
+  if (!answers.library) {
+    console.error('Please select a library');
+    process.exit(1);
+  }
+  return answers.library;
 };
 
-const getProbableVersion = async (library) => {
-  const project = library || availableLibraries[0];
-  if (!project) {
-    return '';
+/** The part of the version to increment for the proposal from --minor or --patch, or undefined for the default. */
+const getIncrementLevel = () => {
+  const minor = hasCliArgument('--minor');
+  const patch = hasCliArgument('--patch');
+  if (minor && patch) {
+    console.error('Use either --minor or --patch');
+    process.exit(1);
   }
-  await runCommand('npm', ['version', 'patch', '--no-git-tag-version'], getPathFromProjectRoot(`projects/${project}`), 'ignore');
-  const version = await getCurrentVersion(project);
-  await runCommand('git', ['checkout', '--', `projects/${project}/package.json`], getPathFromProjectRoot());
-  return version;
-}
+  return minor ? 'minor' : patch ? 'patch' : undefined;
+};
 
-const requestVersion = async (library) =>  {
+/** Versions of the library on the registry, or none when it isn't published (or npm can't reach the registry). */
+const getPublishedVersions = async (project) => {
+  const name = (await getPackageJson(project)).name;
+  try {
+    const versions = JSON.parse(execFileSync('npm', ['view', name, 'versions', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] }).toString());
+    // A package with one version gives a string instead of an array
+    return Array.isArray(versions) ? versions : [versions];
+  } catch (e) {
+    console.warn(`Could not read the published versions of ${name}: ${(e.stderr?.toString() || e.message).split('\n')[0]}`);
+    return [];
+  }
+};
+
+/**
+ * The version to propose from the versions of the libraries on the registry and in their package.json, so it is not a
+ * version that was published before (npm refuses that): see nextRelease() and nextReleaseCandidate(), with `level`
+ * (`minor`, `patch` or undefined) from --minor or --patch.
+ */
+const getProposedVersion = async (libraries, releaseCandidate, level) => {
+  const versions = [];
+  for (const library of libraries) {
+    versions.push(...await getPublishedVersions(library), await getCurrentVersion(library));
+  }
+  return (releaseCandidate ? nextReleaseCandidate(versions, level) : nextRelease(versions, level)) ?? '';
+};
+
+/**
+ * Asks for the version to release of the libraries, proposing one after their published versions (see
+ * getProposedVersion()).
+ */
+const requestVersion = async (libraries, releaseCandidate = false, level = undefined) =>  {
   const inquirer = await import('inquirer');
   const answers = await inquirer.default.prompt([{
     type: 'input',
     name: 'version',
-    message: 'What version do you want to release (e.g. 10.0.0-rc2)',
-    default: await getProbableVersion(library),
+    message: 'What version do you want to release (e.g. 10.0.0-rc.2)',
+    default: await getProposedVersion(libraries, releaseCandidate, level),
     validate: function (value) {
-      const versionRegex = new RegExp('^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$');
-      if (!versionRegex.test(value)) {
-        return 'Please provide a valid version (for example 10.0.0 or 10.0.0-rc2)';
+      if (releaseCandidate && !isReleaseCandidate(value)) {
+        return 'Please provide a release candidate version (for example 10.0.0-rc.2)';
+      }
+      if (!semver.valid(value)) {
+        return 'Please provide a valid version (for example 10.0.0 or 10.0.0-rc.2)';
       }
       return true;
     }
@@ -255,16 +286,20 @@ const publishLibrary = async (project, version, dryRun, skipCommit) => {
     await runCommand('npm', ['publish', `--scope=${scope}`, `--registry=${registryFromPackageJson}`, `--tag=${tag}`], getPathFromProjectRoot(publishDir));
   }
   await updatePeerDependencies(project);
-  if (dryRun) {
+  if (skipCommit) {
+    // The caller commits all libraries at once, or not at all for a release candidate
+  } else if (dryRun) {
     console.log('Would add all changed files to Git, but running in dry-run mode');
-  } else if (!skipCommit) {
+  } else {
     await runCommand('git', ['add', '-A']);
   }
   const currentVersion = await getCurrentVersion(project);
   const message = `Released version ${currentVersion} of ${project} project`;
-  if (dryRun) {
+  if (skipCommit) {
+    // See above
+  } else if (dryRun) {
     console.log('Would commit: ' + message + ', but running in dry-run mode');
-  } else if (!skipCommit) {
+  } else {
     await runCommand('git', ['commit', '-m', `Released version ${currentVersion} of ${project} project`])
   }
   console.log(message);
@@ -275,6 +310,15 @@ const sleep = (ms) => {
     setTimeout(resolve, ms);
   });
 }
+
+/**
+ * Undoes the changes publishing made to the package.json files, so a release candidate leaves no commit behind. The
+ * repository was clean before publishing (checkCleanGitRepo()), so this only restores what publishing changed.
+ */
+const restoreAfterReleaseCandidate = async () => {
+  console.log('Release candidate, not committing: restoring the changed package.json files');
+  await runCommand('git', ['checkout', '--', '.'], getPathFromProjectRoot());
+};
 
 const clearCache = async () => {
   await runCommand('rm', ['-rf', 'dist'], getPathFromProjectRoot());
@@ -296,6 +340,9 @@ const consoleMarkup = {
 export {
   requestLibrary,
   requestVersion,
+  getIncrementLevel,
+  restoreAfterReleaseCandidate,
+  isReleaseCandidate,
   checkCleanGitRepo,
   runCommand,
   availableLibraries,

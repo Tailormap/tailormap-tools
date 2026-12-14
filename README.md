@@ -46,11 +46,30 @@ and for an extension repo this looks like:
 ## Publishing
 
 `tm-publish-library --library=NAME` releases one library, `tm-publish-all-libraries` releases all libraries in
-`tm-project.json` with the same version. Both ask for the version, update the `package.json` of the library, build and
-publish it and commit the change. The commit message is `Released version X of NAME project` for one library. For all
-libraries it is `Released version X of Tailormap` in tailormap-viewer, and names the workspace (the `name` in the root
-`package.json`) in other repositories. `tm-publish-all-libraries` also creates a local `vX` tag, except for release
-candidates.
+`tm-project.json` with the same version. Both ask for the version (or take `--version=X`), update the `package.json` of
+the library, build and publish it and commit the change. The commit message is `Released version X of NAME project` for
+one library. For all libraries it is `Released version X of Tailormap` in tailormap-viewer, and names the workspace (the
+`name` in the root `package.json`) in other repositories. `tm-publish-all-libraries` also creates a local `vX` tag,
+except for release candidates. A release candidate (`X-rc.N`) is published with the npm tag `next`, a release with
+`latest`.
+
+With `--rc` both publish a release candidate without committing: afterwards the changed `package.json` files are
+restored, so the repository is as before.
+
+The proposed version is based on the versions of the libraries on the registry and in their `package.json` (with
+`tm-publish-all-libraries`: of all libraries), so it is never a version that was published before (npm refuses that).
+Without an option it continues what is in progress: when there are release candidates newer than the latest release,
+it proposes their next release candidate, or with `--rc` omitted their release. Otherwise it proposes `-rc.0` of the next
+minor version, or the next patch release. `--minor` or `--patch` propose a version for the next minor or patch version
+after the latest release instead: a release candidate continues the release candidates of that version, if any.
+
+| Latest release | Release candidates | `--rc` | `--rc --minor` | `--rc --patch` | (none) | `--minor` | `--patch` |
+|----------------|--------------------|----------------|----------------|----------------|-----------|-----------|-----------|
+| `12.10.1`      | `12.11.0-rc.1`     | `12.11.0-rc.2` | `12.11.0-rc.2` | `12.10.2-rc.0` | `12.11.0` | `12.11.0` | `12.10.2` |
+| `12.11.0`      | `12.11.1-rc.0`     | `12.11.1-rc.1` | `12.12.0-rc.0` | `12.11.1-rc.1` | `12.11.1` | `12.12.0` | `12.11.1` |
+| `12.11.0`      |                    | `12.12.0-rc.0` | `12.12.0-rc.0` | `12.11.1-rc.0` | `12.11.1` | `12.12.0` | `12.11.1` |
+
+Edit the proposal for another version.
 
 Before publishing, the `peerDependencies` of the library get the versions of the same packages in the root
 `package.json`. After publishing, other libraries in the repository that use the released library as a peer dependency

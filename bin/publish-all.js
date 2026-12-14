@@ -5,26 +5,30 @@ import {
   clearCache,
   publishLibrary,
   requestVersion,
+  getIncrementLevel,
   runCommand,
   availableLibraries,
   getCliArgument,
   hasCliArgument,
   getPathFromProjectRoot,
-  getMainPackageJson
+  getMainPackageJson,
+  isReleaseCandidate,
+  restoreAfterReleaseCandidate,
 } from './helpers/shared.js';
 
 checkCleanGitRepo();
 
 (async function main() {
-  let version = getCliArgument('--version');
   const dryRun = hasCliArgument('--dry-run');
-
-  if (version === null) {
-    version = await requestVersion()
-  }
+  const releaseCandidate = hasCliArgument('--rc');
+  const version = getCliArgument('--version') || await requestVersion(availableLibraries, releaseCandidate, getIncrementLevel());
 
   if (!version) {
     console.error('Supply version');
+    process.exit(1);
+  }
+  if (releaseCandidate && !isReleaseCandidate(version)) {
+    console.error(`--rc needs a release candidate version, not ${version}`);
     process.exit(1);
   }
 
@@ -34,7 +38,9 @@ checkCleanGitRepo();
       await publishLibrary(lib, version, dryRun, true);
       // await sleep(5000);
     }
-    if (!dryRun) {
+    if (releaseCandidate) {
+      await restoreAfterReleaseCandidate();
+    } else if (!dryRun) {
       const tagVersion = version.startsWith('v') ? version : `v${version}`;
       await runCommand('git', ['add', '-A']);
       // The viewer releases Tailormap, other workspaces release their own libraries
