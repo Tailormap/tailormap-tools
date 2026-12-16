@@ -43,6 +43,23 @@ and for an extension repo this looks like:
 }
 ```
 
+## Linking extension libraries into the viewer
+
+`tm-link-libraries` (`npm run link-libraries` in tailormap-viewer) links extension libraries from their source into the
+viewer, so its dev server runs the viewer source with them. Run it from the viewer root:
+
+```bash
+npm run link-libraries -- link ../tailormap-pro          # all libraries in its tm-project.json, in that order
+npm run link-libraries -- link ../tailormap-pro/projects/timeline
+npm run link-libraries -- unlink ../tailormap-pro        # or a library name, or --all
+npm run link-libraries -- list
+```
+
+A library is added as its `ng add` adds it from npm: a `tsconfig.json` path for its package name, what its
+`tm-library.json` describes in `angular.json` (with the viewer's own ng-add helper), and its provider in `main.ts`.
+Dependencies the viewer doesn't have are installed without saving them. What a library's own ng-add does beyond
+`tm-library.json` (user-layers' sql.js WebAssembly) is not linked. State is kept in `.linked-libraries.json`.
+
 ## Publishing
 
 `tm-publish-library --library=NAME` releases one library, `tm-publish-all-libraries` releases all libraries in
